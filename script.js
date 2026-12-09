@@ -1,4 +1,6 @@
 // RoboSense – Dashboard, Camera & Gesture Integration Bridge
+import { CameraController } from "./sensor/camera.js";
+import { HandTracker } from "./sensor/handTracking.js";
 // Connects existing camera/gesture UI with the modular RoboSenseRobot controller.
 
 const webcamVideo = document.getElementById("webcamVideo");
@@ -31,7 +33,9 @@ const dirIndicators = {
 
 const gestureCards = document.querySelectorAll(".gesture-card");
 
-let activeStream = null;
+let cameraController;
+let handTracker;
+let lastHandCount = -1;
 let currentGesture = null;
 
 const GESTURE_MAP = {
@@ -142,78 +146,89 @@ function handleDetectedGesture(gesture) {
 window.handleDetectedGesture = handleDetectedGesture;
 
 async function startCamera() {
-  if (activeStream) return;
-
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    updateCameraStatus("error", "Unsupported");
-    placeholderTitle.textContent = "Camera API Unavailable";
-    placeholderDesc.textContent =
-      "Your browser does not support navigator.mediaDevices.getUserMedia or requires a secure HTTPS/localhost context.";
-    appendLog("Camera start failed: Browser Camera API unavailable.");
-    return;
-  }
+  if (cameraController?.isRunning) return;
 
   updateCameraStatus("connecting", "Starting...");
   startCameraBtn.disabled = true;
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false,
+    cameraController = new CameraController({
+      video: webcamVideo,
+      onStatus: ({ status, error }) => {
+        if (status === "requesting-permission") updateCameraStatus("connecting", "Requesting permission...");
+        if (status === "running") updateCameraStatus("active", "Active");
+        if (status === "error") {
+          updateCameraStatus("error", "Error");
+          appendLog(error?.message || "Camera error.");
+        }
+        if (status === "stopped") updateCameraStatus("offline", "Offline");
+      }
     });
 
-    activeStream = stream;
-    webcamVideo.srcObject = stream;
-    await webcamVideo.play();
-
+    await cameraController.startCamera();
     overlayCanvas.width = webcamVideo.videoWidth || 1280;
     overlayCanvas.height = webcamVideo.videoHeight || 720;
-
     webcamStage.classList.add("is-active");
     liveTag.hidden = false;
     stopCameraBtn.disabled = false;
-    updateCameraStatus("active", "Active");
     appendLog("Webcam stream started locally.");
+
+    handTracker = new HandTracker({
+      video: webcamVideo,
+      canvas: overlayCanvas,
+      maxHands: 2,
+      onHandResults: ({ handCount }) => {
+        // This module reports landmarks only; gesture recognition and robot commands
+        // remain the responsibility of the other team members.
+        if (handCount !== lastHandCount) {
+          lastHandCount = handCount;
+          appendLog(handCount === 0
+            ? "No hand detected."
+            : handCount === 1
+              ? "One hand detected (21 landmarks)."
+              : "Two hands detected (21 landmarks per hand).");
+        }
+      },
+      onStatus: ({ status, error }) => {
+        if (status === "error") appendLog(error?.message || "Hand tracking error.");
+      }
+    });
+    await handTracker.start();
+    appendLog("Hand landmark tracking started.");
   } catch (err) {
-    activeStream = null;
     startCameraBtn.disabled = false;
     stopCameraBtn.disabled = true;
+    if (handTracker) handTracker.stop();
+    if (cameraController) cameraController.stopCamera();
     webcamStage.classList.remove("is-active");
     liveTag.hidden = true;
-
-    const isDenied = err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
-    updateCameraStatus("error", isDenied ? "Denied" : "Error");
-    placeholderTitle.textContent = isDenied ? "Camera Permission Denied" : "Unable to Access Camera";
-    placeholderDesc.textContent =
-      err && err.message
-        ? err.message
-        : "Please allow camera access in your browser settings and try again.";
-    appendLog(`Camera error: ${err && err.name ? err.name : "Access failed"}`);
+    const denied = err?.name === "NotAllowedError" || err?.code === "NotAllowedError";
+    updateCameraStatus("error", denied ? "Denied" : "Error");
+    placeholderTitle.textContent = denied ? "Camera Permission Denied" : "Unable to Start Camera";
+    placeholderDesc.textContent = err?.message || "Please allow camera access and try again.";
+    appendLog(`Camera/hand tracking error: ${err?.message || "Unknown error"}`);
   }
 }
 
 function stopCamera() {
-  if (activeStream) {
-    activeStream.getTracks().forEach((track) => track.stop());
-    activeStream = null;
-  }
+  handTracker?.stop();
+  handTracker = null;
+  cameraController?.stopCamera();
+  cameraController = null;
+  lastHandCount = -1;
 
-  webcamVideo.srcObject = null;
   const ctx = overlayCanvas.getContext("2d");
-  if (ctx) {
-    ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
-  }
+  if (ctx) ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
 
   webcamStage.classList.remove("is-active");
   liveTag.hidden = true;
   startCameraBtn.disabled = false;
   stopCameraBtn.disabled = true;
   placeholderTitle.textContent = "Camera Feed Offline";
-  placeholderDesc.innerHTML =
-    "Click <strong>Start Camera</strong> to enable local camera preview. Video stays on your device and is never uploaded, recorded, or stored.";
-
+  placeholderDesc.textContent =
+    "Click Start Camera to enable local camera preview. Video stays on your device and is never uploaded, recorded, or stored.";
   updateCameraStatus("offline", "Offline");
-  appendLog("Webcam stream stopped.");
+  appendLog("Webcam and hand tracking stopped.");
 }
 
 function resetRobot() {
@@ -236,9 +251,8 @@ gestureCards.forEach((card) => {
 });
 
 window.addEventListener("beforeunload", () => {
-  if (activeStream) {
-    activeStream.getTracks().forEach((track) => track.stop());
-  }
+  handTracker?.close();
+  cameraController?.stopCamera();
 });
 
 // Initialize modular Virtual Robot & Playground

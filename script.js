@@ -1,5 +1,5 @@
-// RoboSense – Gesture-Controlled Robot Dashboard Controller
-// Local-only webcam handling: no frames are uploaded, recorded, or stored.
+// RoboSense – Dashboard, Camera & Gesture Integration Bridge
+// Connects existing camera/gesture UI with the modular RoboSenseRobot controller.
 
 const webcamVideo = document.getElementById("webcamVideo");
 const overlayCanvas = document.getElementById("overlayCanvas");
@@ -34,7 +34,6 @@ const gestureCards = document.querySelectorAll(".gesture-card");
 let activeStream = null;
 let currentGesture = null;
 
-// Canonical mapping of supported hand gestures to robot commands
 const GESTURE_MAP = {
   "open palm": { label: "Open Palm", command: "STOP", direction: "stop" },
   "thumbs up": { label: "Thumbs Up", command: "MOVE FORWARD", direction: "forward" },
@@ -44,21 +43,21 @@ const GESTURE_MAP = {
 };
 
 function updateCameraStatus(state, label) {
-  const dots = [navStatusDot, panelStatusDot];
-  dots.forEach((dot) => {
+  [navStatusDot, panelStatusDot].forEach((dot) => {
+    if (!dot) return;
     dot.classList.remove("active", "connecting", "error");
     if (state !== "offline") {
       dot.classList.add(state);
     }
   });
 
-  cameraStatusText.textContent = label;
-  navCameraText.textContent = `Camera ${label}`;
+  if (cameraStatusText) cameraStatusText.textContent = label;
+  if (navCameraText) navCameraText.textContent = `Camera ${label}`;
 }
 
 function appendLog(message) {
-  const now = new Date();
-  const time = now.toTimeString().slice(0, 8);
+  if (!commandLog) return;
+  const time = new Date().toTimeString().slice(0, 8);
   const entry = document.createElement("li");
   entry.className = "log-entry";
 
@@ -79,20 +78,34 @@ function appendLog(message) {
 }
 
 function clearActiveIndicators() {
-  Object.values(dirIndicators).forEach((el) => el.classList.remove("active"));
+  Object.values(dirIndicators).forEach((el) => el && el.classList.remove("active"));
   gestureCards.forEach((card) => card.classList.remove("active"));
 }
 
+function dispatchToVirtualRobot(direction) {
+  if (!window.RoboSenseRobot) return;
+  if (direction === "stop") window.RoboSenseRobot.stop();
+  else if (direction === "forward") {
+    window.RoboSenseRobot.activate();
+    window.RoboSenseRobot.moveUp();
+  } else if (direction === "backward") {
+    window.RoboSenseRobot.activate();
+    window.RoboSenseRobot.moveDown();
+  } else if (direction === "left") {
+    window.RoboSenseRobot.moveLeft();
+  } else if (direction === "right") {
+    window.RoboSenseRobot.moveRight();
+  }
+}
+
 /**
- * Public handler ready for MediaPipe hand-tracking integration.
- * Accepts a gesture string (e.g. "Open Palm", "Thumbs Up", "Hand Left",
- * "Hand Right", "Closed Fist") or null/empty to clear.
+ * Public handler ready for Team Member 3 gesture recognition integration.
  */
 function handleDetectedGesture(gesture) {
   if (!gesture || typeof gesture !== "string") {
     currentGesture = null;
-    detectedGestureText.textContent = "None";
-    robotCommandBadge.textContent = "IDLE";
+    if (detectedGestureText) detectedGestureText.textContent = "None";
+    if (robotCommandBadge) robotCommandBadge.textContent = "IDLE";
     clearActiveIndicators();
     return;
   }
@@ -101,26 +114,20 @@ function handleDetectedGesture(gesture) {
   const mapped = GESTURE_MAP[normalized];
 
   if (!mapped) {
-    detectedGestureText.textContent = gesture.trim();
-    robotCommandBadge.textContent = "UNKNOWN";
+    if (detectedGestureText) detectedGestureText.textContent = gesture.trim();
+    if (robotCommandBadge) robotCommandBadge.textContent = "UNKNOWN";
     clearActiveIndicators();
     appendLog(`Unrecognized gesture: ${gesture.trim()}`);
     return;
   }
 
-  if (currentGesture === mapped.label) {
-    return;
-  }
-
   currentGesture = mapped.label;
-  detectedGestureText.textContent = mapped.label;
-  robotCommandBadge.textContent = mapped.command;
+  if (detectedGestureText) detectedGestureText.textContent = mapped.label;
+  if (robotCommandBadge) robotCommandBadge.textContent = mapped.command;
 
   clearActiveIndicators();
   const dirEl = dirIndicators[mapped.direction];
-  if (dirEl) {
-    dirEl.classList.add("active");
-  }
+  if (dirEl) dirEl.classList.add("active");
 
   gestureCards.forEach((card) => {
     if (card.dataset.gesture === mapped.label) {
@@ -128,16 +135,14 @@ function handleDetectedGesture(gesture) {
     }
   });
 
+  dispatchToVirtualRobot(mapped.direction);
   appendLog(`${mapped.label} -> ${mapped.command}`);
 }
 
-// Expose globally for MediaPipe integration scripts
 window.handleDetectedGesture = handleDetectedGesture;
 
 async function startCamera() {
-  if (activeStream) {
-    return;
-  }
+  if (activeStream) return;
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     updateCameraStatus("error", "Unsupported");
@@ -205,7 +210,7 @@ function stopCamera() {
   stopCameraBtn.disabled = true;
   placeholderTitle.textContent = "Camera Feed Offline";
   placeholderDesc.innerHTML =
-    "Click <strong>Start Camera</strong> to enable local hand-gesture tracking. Video stays on your device and is never uploaded, recorded, or stored.";
+    "Click <strong>Start Camera</strong> to enable local camera preview. Video stays on your device and is never uploaded, recorded, or stored.";
 
   updateCameraStatus("offline", "Offline");
   appendLog("Webcam stream stopped.");
@@ -213,26 +218,30 @@ function stopCamera() {
 
 function resetRobot() {
   handleDetectedGesture(null);
-  dirIndicators.stop.classList.add("active");
-  robotCommandBadge.textContent = "RESET / IDLE";
-  appendLog("Robot state reset to IDLE.");
+  if (dirIndicators.stop) dirIndicators.stop.classList.add("active");
+  if (robotCommandBadge) robotCommandBadge.textContent = "RESET / IDLE";
+  if (window.RoboSenseRobot) window.RoboSenseRobot.reset();
 }
+
+window.resetRobot = resetRobot;
 
 startCameraBtn.addEventListener("click", startCamera);
 stopCameraBtn.addEventListener("click", stopCamera);
 resetRobotBtn.addEventListener("click", resetRobot);
 
-// Allow clicking gesture instruction cards to test handleDetectedGesture()
 gestureCards.forEach((card) => {
   card.addEventListener("click", () => {
-    const gesture = card.dataset.gesture;
-    handleDetectedGesture(gesture);
+    handleDetectedGesture(card.dataset.gesture);
   });
 });
 
-// Clean up stream on page unload
 window.addEventListener("beforeunload", () => {
   if (activeStream) {
     activeStream.getTracks().forEach((track) => track.stop());
   }
 });
+
+// Initialize modular Virtual Robot & Playground
+if (window.RoboSenseRobot) {
+  window.RoboSenseRobot.init({ onLog: appendLog });
+}

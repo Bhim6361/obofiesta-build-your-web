@@ -3,38 +3,45 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RoboSense – Gesture-Controlled Robot</title>
+  <title>RoboSense – Gesture-Controlled Robot Playground</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <!-- Top Navigation Bar -->
   <header class="navbar">
     <div class="navbar-inner">
-      <a href="#" class="brand" aria-label="RoboSense Home">
+      <a href="#playground" class="brand" aria-label="RoboSense Home">
         <div class="brand-logo" aria-hidden="true">
           <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
             <rect x="2" y="2" width="32" height="32" rx="8" stroke="url(#logoGrad)" stroke-width="2" />
             <circle cx="18" cy="18" r="7" stroke="#00e5ff" stroke-width="2" />
-            <circle cx="18" cy="18" r="2.5" fill="#3b82f6" />
+            <circle cx="18" cy="18" r="2.5" fill="#a855f7" />
             <path d="M18 5V9M18 27V31M5 18H9M27 18H31" stroke="#00e5ff" stroke-width="2" stroke-linecap="round" />
             <defs>
               <linearGradient id="logoGrad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
                 <stop stop-color="#00e5ff" />
-                <stop offset="1" stop-color="#2563eb" />
+                <stop offset="0.5" stop-color="#3b82f6" />
+                <stop offset="1" stop-color="#a855f7" />
               </linearGradient>
             </defs>
           </svg>
         </div>
         <div class="brand-text">
           <span class="brand-name">RoboSense</span>
-          <span class="brand-tag">Gesture-Controlled Robot</span>
+          <span class="brand-tag">Gesture-Controlled Robot Playground</span>
         </div>
       </a>
 
+      <nav class="nav-links" aria-label="Dashboard sections">
+        <a href="#playground" class="nav-link">Playground</a>
+        <a href="#optical-feed" class="nav-link">Optical Feed</a>
+        <a href="#gestures" class="nav-link">Gestures</a>
+      </nav>
+
       <div class="nav-status-group">
-        <div class="privacy-badge" title="All webcam frames are processed locally in your browser. Nothing is uploaded, recorded, or stored.">
-          <span class="privacy-dot" aria-hidden="true"></span>
-          <span>Local-Only • No Recording</span>
+        <div class="nav-pill">
+          <span class="pill-label">Robot:</span>
+          <span class="state-chip" id="navRobotState" data-state="IDLE">IDLE</span>
         </div>
         <div class="nav-pill" id="navCameraBadge">
           <span class="status-dot" id="navStatusDot" aria-hidden="true"></span>
@@ -46,13 +53,142 @@
 
   <!-- Main Dashboard -->
   <main class="dashboard">
-    <div class="dashboard-grid">
+    <!-- Hero Section: Robot Playground Mini-Game & Virtual Robot -->
+    <section id="playground" class="panel playground-panel" aria-labelledby="playgroundTitle">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <h1 id="playgroundTitle" class="panel-title">Virtual Robot Playground</h1>
+          <span class="panel-subtitle">Use Arrow Keys or Gesture Commands • Dodge Obstacles &amp; Collect Energy Orbs</span>
+        </div>
+
+        <div class="state-selector" role="group" aria-label="Robot State Preview">
+          <button type="button" class="state-pill active" data-state="IDLE">IDLE</button>
+          <button type="button" class="state-pill" data-state="ACTIVE">ACTIVE</button>
+          <button type="button" class="state-pill" data-state="STOPPED">STOPPED</button>
+          <button type="button" class="state-pill" data-state="HAPPY">HAPPY</button>
+        </div>
+      </div>
+
+      <!-- Playground HUD -->
+      <div class="hud-bar">
+        <div class="hud-metric">
+          <span class="stat-label">Score</span>
+          <span class="hud-value highlight-cyan" id="scoreValue">0</span>
+        </div>
+        <div class="hud-metric">
+          <span class="stat-label">Best</span>
+          <span class="hud-value highlight-purple" id="highScoreValue">0</span>
+        </div>
+        <div class="hud-metric">
+          <span class="stat-label">Level</span>
+          <span class="hud-value" id="levelValue">1</span>
+        </div>
+        <div class="hud-metric">
+          <span class="stat-label">Shields</span>
+          <span class="hud-value highlight-pink" id="livesValue">❤❤❤</span>
+        </div>
+        <div class="hud-metric">
+          <span class="stat-label">Robot State</span>
+          <span class="state-chip" id="robotStateBadge" data-state="IDLE">IDLE</span>
+        </div>
+      </div>
+
+      <!-- Interactive Arena -->
+      <div class="playground-arena" id="playgroundArena">
+        <div class="arena-grid" aria-hidden="true"></div>
+        <div class="entity-layer" id="entityLayer"></div>
+
+        <!-- Animated Virtual Robot -->
+        <div class="virtual-robot" id="virtualRobot" data-state="IDLE" aria-label="RoboSense Virtual Robot">
+          <div class="robot-aura" aria-hidden="true"></div>
+          <svg class="robot-svg" viewBox="0 0 100 110" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- Antenna -->
+            <line x1="50" y1="10" x2="50" y2="24" stroke="#00e5ff" stroke-width="3" stroke-linecap="round" />
+            <circle class="robot-antenna-orb" cx="50" cy="8" r="5" fill="#a855f7" />
+
+            <!-- Head / Visor -->
+            <rect x="22" y="24" width="56" height="36" rx="14" fill="#0f1b3d" stroke="url(#robotStroke)" stroke-width="2.5" />
+            <rect x="29" y="31" width="42" height="22" rx="8" fill="#050914" />
+
+            <!-- Eyes (Default / Active / Stopped) -->
+            <g class="robot-eyes-normal">
+              <circle class="robot-eye" cx="40" cy="42" r="4.5" fill="#00e5ff" />
+              <circle class="robot-eye" cx="60" cy="42" r="4.5" fill="#00e5ff" />
+            </g>
+
+            <!-- Eyes (Happy) -->
+            <g class="robot-eyes-happy">
+              <path d="M35 43 Q40 36 45 43" stroke="#00e5ff" stroke-width="3" stroke-linecap="round" />
+              <path d="M55 43 Q60 36 65 43" stroke="#00e5ff" stroke-width="3" stroke-linecap="round" />
+            </g>
+
+            <!-- Eyes (Stopped) -->
+            <g class="robot-eyes-stopped">
+              <line x1="35" y1="42" x2="45" y2="42" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" />
+              <line x1="55" y1="42" x2="65" y2="42" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" />
+            </g>
+
+            <!-- Body -->
+            <rect x="28" y="63" width="44" height="28" rx="10" fill="#13224a" stroke="url(#robotStroke)" stroke-width="2.5" />
+            <circle class="robot-core" cx="50" cy="77" r="7" fill="#00e5ff" fill-opacity="0.25" stroke="#00e5ff" stroke-width="2" />
+            <circle class="robot-core-dot" cx="50" cy="77" r="3" fill="#a855f7" />
+
+            <!-- Side Thrusters / Arms -->
+            <rect x="14" y="67" width="10" height="18" rx="5" fill="#1d2f63" stroke="#3b82f6" stroke-width="2" />
+            <rect x="76" y="67" width="10" height="18" rx="5" fill="#1d2f63" stroke="#3b82f6" stroke-width="2" />
+
+            <!-- Bottom Thruster Flame -->
+            <path class="robot-thruster" d="M40 93 L50 107 L60 93 Z" fill="url(#thrusterGrad)" />
+
+            <defs>
+              <linearGradient id="robotStroke" x1="20" y1="24" x2="80" y2="92" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#00e5ff" />
+                <stop offset="1" stop-color="#a855f7" />
+              </linearGradient>
+              <linearGradient id="thrusterGrad" x1="50" y1="93" x2="50" y2="107" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#00e5ff" />
+                <stop offset="1" stop-color="#a855f7" stop-opacity="0.1" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <!-- Overlay for Ready / Pause / Game Over -->
+        <div class="arena-overlay" id="arenaOverlay">
+          <div class="overlay-card">
+            <h2 class="overlay-title" id="overlayTitle">RoboSense Playground Ready</h2>
+            <p class="overlay-desc" id="overlayDesc">
+              Press Start Game and use Arrow Keys (or Gesture Commands) to dodge cyber-obstacles and collect energy orbs.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Playground Controls + Touch Pad -->
+      <div class="playground-footer">
+        <div class="controls-bar">
+          <button type="button" id="startGameBtn" class="btn btn-primary">Start Game</button>
+          <button type="button" id="pauseGameBtn" class="btn btn-secondary" disabled>Pause</button>
+          <button type="button" id="resetGameBtn" class="btn btn-purple-outline">Reset</button>
+        </div>
+
+        <div class="touch-dpad" aria-label="On-screen robot controls">
+          <button type="button" class="dpad-btn" data-move="left" title="Move Left (←)">◀</button>
+          <button type="button" class="dpad-btn" data-move="up" title="Move Up (↑)">▲</button>
+          <button type="button" class="dpad-btn" data-move="down" title="Move Down (↓)">▼</button>
+          <button type="button" class="dpad-btn" data-move="right" title="Move Right (→)">▶</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Existing Optical Feed + Telemetry Grid -->
+    <div id="optical-feed" class="dashboard-grid">
       <!-- Left Column: Webcam Feed & Controls -->
       <section class="panel camera-panel" aria-labelledby="cameraPanelTitle">
         <div class="panel-header">
           <div class="panel-title-group">
-            <h1 id="cameraPanelTitle" class="panel-title">Live Optical Sensor Feed</h1>
-            <span class="panel-subtitle">Browser Camera API • MediaPipe Ready</span>
+            <h2 id="cameraPanelTitle" class="panel-title">Live Optical Sensor Feed</h2>
+            <span class="panel-subtitle">Browser Camera API • Ready for Gesture Integration</span>
           </div>
           <span class="live-tag" id="liveTag" hidden>LIVE</span>
         </div>
@@ -61,54 +197,40 @@
           <video id="webcamVideo" autoplay playsinline muted></video>
           <canvas id="overlayCanvas" aria-hidden="true"></canvas>
 
-          <!-- HUD Corner Brackets -->
           <span class="hud-corner hud-tl" aria-hidden="true"></span>
           <span class="hud-corner hud-tr" aria-hidden="true"></span>
           <span class="hud-corner hud-bl" aria-hidden="true"></span>
           <span class="hud-corner hud-br" aria-hidden="true"></span>
 
-          <!-- Offline / Error Placeholder -->
           <div class="webcam-placeholder" id="webcamPlaceholder">
             <div class="placeholder-icon" aria-hidden="true">
               <svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="6" y="12" width="26" height="24" rx="4" stroke="#00e5ff" stroke-width="2" />
-                <path d="M32 19L42 14V34L32 29V19Z" stroke="#3b82f6" stroke-width="2" stroke-linejoin="round" />
+                <path d="M32 19L42 14V34L32 29V19Z" stroke="#a855f7" stroke-width="2" stroke-linejoin="round" />
                 <circle cx="19" cy="24" r="4.5" stroke="#00e5ff" stroke-width="2" />
               </svg>
             </div>
             <p class="placeholder-title" id="placeholderTitle">Camera Feed Offline</p>
             <p class="placeholder-desc" id="placeholderDesc">
-              Click <strong>Start Camera</strong> to enable local hand-gesture tracking. Video stays on your device and is never uploaded, recorded, or stored.
+              Click <strong>Start Camera</strong> to enable local camera preview. Video stays on your device and is never uploaded, recorded, or stored.
             </p>
           </div>
         </div>
 
-        <!-- Action Controls -->
         <div class="controls-bar">
           <button type="button" id="startCameraBtn" class="btn btn-primary">
-            <svg class="btn-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path d="M4 5a2 2 0 00-2 2v6a2 2 0 002 2h8a2 2 0 002-2v-1.382l3.447 1.724A1 1 0 0019 12.447V7.553a1 1 0 00-1.553-.895L14 8.382V7a2 2 0 00-2-2H4z" />
-            </svg>
             <span>Start Camera</span>
           </button>
-
           <button type="button" id="stopCameraBtn" class="btn btn-secondary" disabled>
-            <svg class="btn-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <rect x="5" y="5" width="10" height="10" rx="2" />
-            </svg>
             <span>Stop Camera</span>
           </button>
-
           <button type="button" id="resetRobotBtn" class="btn btn-danger-outline">
-            <svg class="btn-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-              <path d="M4 10a6 6 0 101.757-4.243L4 7.5M4 3.5v4h4" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
             <span>Reset Robot</span>
           </button>
         </div>
       </section>
 
-      <!-- Right Column: Telemetry, Status & Robot Visualizer -->
+      <!-- Right Column: Telemetry & Command Stream -->
       <aside class="panel telemetry-panel" aria-labelledby="telemetryTitle">
         <div class="panel-header">
           <div class="panel-title-group">
@@ -117,7 +239,6 @@
           </div>
         </div>
 
-        <!-- Status Readouts -->
         <div class="status-cards">
           <div class="stat-box">
             <span class="stat-label">Camera Status</span>
@@ -135,7 +256,6 @@
           </div>
         </div>
 
-        <!-- Robot Motion Visualizer -->
         <div class="robot-visualizer" aria-label="Robot movement state">
           <div class="visualizer-header">
             <span class="stat-label">Active Robot Command</span>
@@ -145,51 +265,37 @@
           <div class="direction-grid">
             <div class="dir-cell"></div>
             <div class="dir-cell dir-indicator" id="dirForward" title="Move Forward">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                <path d="M12 19V5M5 12l7-7 7 7" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span>FWD</span>
+              <span>▲ FWD</span>
             </div>
             <div class="dir-cell"></div>
 
             <div class="dir-cell dir-indicator" id="dirLeft" title="Turn Left">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                <path d="M19 12H5M12 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span>LEFT</span>
+              <span>◀ LEFT</span>
             </div>
             <div class="dir-cell dir-core" id="dirStop" title="Stop / Idle">
-              <span class="core-ring"></span>
               <span>STOP</span>
             </div>
             <div class="dir-cell dir-indicator" id="dirRight" title="Turn Right">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                <path d="M5 12h14M12 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span>RIGHT</span>
+              <span>RIGHT ▶</span>
             </div>
 
             <div class="dir-cell"></div>
             <div class="dir-cell dir-indicator" id="dirBackward" title="Move Backward">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                <path d="M12 5v14M19 12l-7 7-7-7" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span>REV</span>
+              <span>▼ REV</span>
             </div>
             <div class="dir-cell"></div>
           </div>
         </div>
 
-        <!-- Recent Command Log -->
         <div class="command-log-box">
           <div class="visualizer-header">
             <span class="stat-label">Command Stream</span>
-            <span class="log-hint">Click a card below to test</span>
+            <span class="log-hint">Modular API Ready</span>
           </div>
           <ul class="command-log" id="commandLog" aria-live="polite">
             <li class="log-entry">
               <span class="log-time">--:--:--</span>
-              <span class="log-msg">System initialized. Waiting for gesture input.</span>
+              <span class="log-msg">System initialized. Waiting for input.</span>
             </li>
           </ul>
         </div>
@@ -197,21 +303,17 @@
     </div>
 
     <!-- Gesture Instruction Cards -->
-    <section class="panel gestures-panel" aria-labelledby="gesturesTitle">
+    <section id="gestures" class="panel gestures-panel" aria-labelledby="gesturesTitle">
       <div class="panel-header">
         <div class="panel-title-group">
           <h2 id="gesturesTitle" class="panel-title">Gesture Command Reference</h2>
-          <span class="panel-subtitle">Supported hand signals mapped to robot actions</span>
+          <span class="panel-subtitle">Supported hand signals mapped to modular robot controller functions</span>
         </div>
       </div>
 
       <div class="gesture-cards-grid">
         <button type="button" class="gesture-card" data-gesture="Open Palm">
-          <div class="gesture-icon" aria-hidden="true">
-            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 20V11a1.5 1.5 0 013 0v7m0-9a1.5 1.5 0 013 0v9m0-8a1.5 1.5 0 013 0v8m0-6a1.5 1.5 0 013 0v10c0 5-3.5 9-8.5 9-4 0-7-2.5-8.5-6l-2-5a1.6 1.6 0 012.8-1.5L12 22v-2z" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </div>
+          <div class="gesture-icon" aria-hidden="true">✋</div>
           <div class="gesture-info">
             <span class="gesture-name">Open Palm</span>
             <span class="gesture-action">Stop</span>
@@ -219,11 +321,7 @@
         </button>
 
         <button type="button" class="gesture-card" data-gesture="Thumbs Up">
-          <div class="gesture-icon" aria-hidden="true">
-            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M14 19l4-9a2.5 2.5 0 014.5 1.5V16h6.2a2.5 2.5 0 012.4 3.1l-1.8 8.2A3 3 0 0126.4 30H14V19zM9 19h5v11H9a1 1 0 01-1-1v-9a1 1 0 011-1z" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </div>
+          <div class="gesture-icon" aria-hidden="true">👍</div>
           <div class="gesture-info">
             <span class="gesture-name">Thumbs Up</span>
             <span class="gesture-action">Move Forward</span>
@@ -231,12 +329,7 @@
         </button>
 
         <button type="button" class="gesture-card" data-gesture="Hand Left">
-          <div class="gesture-icon" aria-hidden="true">
-            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M29 20H11m0 0l6-6m-6 6l6 6" stroke-linecap="round" stroke-linejoin="round" />
-              <rect x="6" y="6" width="28" height="28" rx="6" stroke-opacity="0.35" />
-            </svg>
-          </div>
+          <div class="gesture-icon" aria-hidden="true">👈</div>
           <div class="gesture-info">
             <span class="gesture-name">Hand Left</span>
             <span class="gesture-action">Turn Left</span>
@@ -244,12 +337,7 @@
         </button>
 
         <button type="button" class="gesture-card" data-gesture="Hand Right">
-          <div class="gesture-icon" aria-hidden="true">
-            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M11 20h18m0 0l-6-6m6 6l-6 6" stroke-linecap="round" stroke-linejoin="round" />
-              <rect x="6" y="6" width="28" height="28" rx="6" stroke-opacity="0.35" />
-            </svg>
-          </div>
+          <div class="gesture-icon" aria-hidden="true">👉</div>
           <div class="gesture-info">
             <span class="gesture-name">Hand Right</span>
             <span class="gesture-action">Turn Right</span>
@@ -257,12 +345,7 @@
         </button>
 
         <button type="button" class="gesture-card" data-gesture="Closed Fist">
-          <div class="gesture-icon" aria-hidden="true">
-            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="11" y="13" width="18" height="16" rx="5" stroke-linejoin="round" />
-              <path d="M15 13v4m4-4v4m4-4v4M11 21h9a2 2 0 012 2v1" stroke-linecap="round" />
-            </svg>
-          </div>
+          <div class="gesture-icon" aria-hidden="true">✊</div>
           <div class="gesture-info">
             <span class="gesture-name">Closed Fist</span>
             <span class="gesture-action">Move Backward</span>
@@ -272,6 +355,7 @@
     </section>
   </main>
 
+  <script src="robotController.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

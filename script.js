@@ -1,4 +1,5 @@
 // RoboSense – Dashboard, Camera & Gesture Integration Bridge
+import { VoiceCommandController } from "./sensor/voiceCommands.js";
 import { CameraController } from "./sensor/camera.js";
 import { HandTracker } from "./sensor/handTracking.js";
 // Connects existing camera/gesture UI with the modular RoboSenseRobot controller.
@@ -231,6 +232,83 @@ function stopCamera() {
   appendLog("Webcam and hand tracking stopped.");
 }
 
+
+const startMicBtn = document.getElementById("startMicBtn");
+const stopMicBtn = document.getElementById("stopMicBtn");
+const micStatusText = document.getElementById("micStatusText");
+const voiceTranscript = document.getElementById("voiceTranscript");
+const voiceCommandText = document.getElementById("voiceCommandText");
+let voiceController;
+
+function runVoiceCommand(command) {
+  const gameStart = document.getElementById("startGameBtn");
+  const gamePause = document.getElementById("pauseGameBtn");
+  const gameReset = document.getElementById("resetGameBtn");
+  const actions = {
+    forward: () => { dispatchToVirtualRobot("forward"); setVoiceDirection("forward", "MOVE FORWARD"); },
+    backward: () => { dispatchToVirtualRobot("backward"); setVoiceDirection("backward", "MOVE BACKWARD"); },
+    left: () => { dispatchToVirtualRobot("left"); setVoiceDirection("left", "TURN LEFT"); },
+    right: () => { dispatchToVirtualRobot("right"); setVoiceDirection("right", "TURN RIGHT"); },
+    stop: () => { dispatchToVirtualRobot("stop"); setVoiceDirection("stop", "STOP"); },
+    "start-camera": () => startCameraBtn.click(),
+    "stop-camera": () => stopCameraBtn.click(),
+    "start-game": () => gameStart?.click(),
+    "pause-game": () => gamePause?.click(),
+    "reset-game": () => gameReset?.click()
+  };
+  if (actions[command]) {
+    actions[command]();
+    voiceCommandText.textContent = command.toUpperCase();
+    appendLog("Voice command: " + command.toUpperCase());
+  } else {
+    voiceCommandText.textContent = "Speech heard; no matching command";
+    appendLog("Voice heard (not mapped): " + (voiceTranscript.textContent || ""));
+  }
+}
+
+function setVoiceDirection(direction, label) {
+  if (robotCommandBadge) robotCommandBadge.textContent = label;
+  clearActiveIndicators();
+  dirIndicators[direction]?.classList.add("active");
+}
+
+function startMicrophone() {
+  try {
+    if (!voiceController) {
+      voiceController = new VoiceCommandController({
+        language: "en-US",
+        onTranscript: ({ transcript, isFinal }) => {
+          voiceTranscript.textContent = transcript;
+          if (!isFinal) voiceCommandText.textContent = "Listening...";
+        },
+        onCommand: ({ command, transcript }) => {
+          voiceTranscript.textContent = transcript;
+          runVoiceCommand(command);
+        },
+        onStatus: ({ status, error }) => {
+          micStatusText.textContent = status === "listening" ? "Listening..." :
+            status === "error" ? "Microphone Error" :
+            status === "stopped" ? "Microphone Offline" : status;
+          if (error) appendLog("Microphone: " + error);
+        }
+      });
+    }
+    voiceController.start();
+    startMicBtn.disabled = true;
+    stopMicBtn.disabled = false;
+  } catch (error) {
+    micStatusText.textContent = "Not available";
+    appendLog(error.message);
+  }
+}
+
+function stopMicrophone() {
+  voiceController?.stop();
+  startMicBtn.disabled = false;
+  stopMicBtn.disabled = true;
+  micStatusText.textContent = "Microphone Offline";
+}
+
 function resetRobot() {
   handleDetectedGesture(null);
   if (dirIndicators.stop) dirIndicators.stop.classList.add("active");
@@ -243,6 +321,8 @@ window.resetRobot = resetRobot;
 startCameraBtn.addEventListener("click", startCamera);
 stopCameraBtn.addEventListener("click", stopCamera);
 resetRobotBtn.addEventListener("click", resetRobot);
+startMicBtn.addEventListener("click", startMicrophone);
+stopMicBtn.addEventListener("click", stopMicrophone);
 
 gestureCards.forEach((card) => {
   card.addEventListener("click", () => {

@@ -230,6 +230,20 @@
         </div>
       </section>
 
+
+        <div class="voice-controls" style="margin-top:1rem;padding:1rem;border:1px solid var(--border-subtle);border-radius:12px;background:rgba(17,27,61,.55)">
+          <div class="visualizer-header">
+            <span class="stat-label">English Voice Control</span>
+            <span class="stat-value" id="micStatusText">Microphone Offline</span>
+          </div>
+          <div class="controls-bar" style="margin-top:.75rem">
+            <button type="button" id="startMicBtn" class="btn btn-primary">Start Microphone</button>
+            <button type="button" id="stopMicBtn" class="btn btn-secondary" disabled>Stop Microphone</button>
+          </div>
+          <p class="placeholder-desc" style="margin-top:.65rem">Recognised speech: <strong id="voiceTranscript">Nothing heard yet</strong></p>
+          <p class="placeholder-desc" style="margin-top:.35rem">Matched command: <strong id="voiceCommandText">Waiting for speech</strong></p>
+        </div>
+
       <!-- Right Column: Telemetry & Command Stream -->
       <aside class="panel telemetry-panel" aria-labelledby="telemetryTitle">
         <div class="panel-header">

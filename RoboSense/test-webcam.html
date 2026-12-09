@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RoboSense – Live Webcam Gesture Verification</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --border: #334155;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --green: #22c55e;
+            --red: #ef4444;
+            --amber: #f59e0b;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 24px;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+        h1 { margin: 0 0 6px; font-size: 1.5rem; }
+        .subtitle { margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 20px;
+            max-width: 1120px;
+        }
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+        }
+        .video-wrap {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            background: #020617;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .video-wrap.mirrored video,
+        .video-wrap.mirrored canvas {
+            transform: scaleX(-1);
+        }
+        video, canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-top: 12px;
+        }
+        button {
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: #0ea5e9;
+            color: #0f172a;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        button.secondary {
+            background: transparent;
+            color: var(--text);
+        }
+        button.danger {
+            background: var(--red);
+            color: white;
+            border-color: transparent;
+        }
+        label.toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.9rem;
+            color: var(--muted);
+            margin-left: auto;
+        }
+        .telemetry {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+        .metric {
+            background: #0f172a;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+        }
+        .metric .label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--muted);
+        }
+        .metric .value {
+            margin-top: 4px;
+            font-size: 1rem;
+            font-weight: 600;
+        }
+        .arena {
+            position: relative;
+            height: 140px;
+            background: linear-gradient(180deg, #0b1220 0%, #162238 100%);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .arena-floor {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 28px;
+            background: #1e293b;
+            border-top: 1px solid var(--border);
+        }
+        #virtualRobot {
+            position: absolute;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 58px;
+            height: 68px;
+            border-radius: 12px 12px 6px 6px;
+            background: #475569;
+            border: 2px solid #94a3b8;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: left 0.22s ease, background 0.2s ease, transform 0.2s ease;
+        }
+        #virtualRobot .eyes {
+            display: flex;
+            gap: 10px;
+        }
+        #virtualRobot .eye {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: #cbd5e1;
+        }
+        #virtualRobot .mouth {
+            margin-top: 8px;
+            width: 22px;
+            height: 4px;
+            border-radius: 4px;
+            background: #cbd5e1;
+        }
+        #virtualRobot.is-active {
+            background: #0284c7;
+            border-color: var(--accent);
+        }
+        #virtualRobot.is-active .eye { background: #e0f2fe; }
+        #virtualRobot.is-emergency-stop {
+            background: #991b1b;
+            border-color: var(--red);
+        }
+        #virtualRobot.is-happy {
+            background: #15803d;
+            border-color: var(--green);
+            animation: bounce 0.45s ease infinite alternate;
+        }
+        #virtualRobot.is-happy .mouth {
+            height: 10px;
+            border-radius: 0 0 12px 12px;
+        }
+        #virtualRobot.facing-left .eyes { transform: translateX(-4px); }
+        #virtualRobot.facing-right .eyes { transform: translateX(4px); }
+        @keyframes bounce {
+            from { transform: translateX(-50%) translateY(0); }
+            to { transform: translateX(-50%) translateY(-14px); }
+        }
+        .legend {
+            margin: 14px 0 0;
+            padding-left: 18px;
+            color: var(--muted);
+            font-size: 0.88rem;
+            line-height: 1.55;
+        }
+    </style>
+</head>
+<body>
+    <h1>RoboSense – Live Webcam Gesture Verification</h1>
+    <p class="subtitle">
+        Local test harness wiring <code>camera.js</code> + MediaPipe 21 landmarks &rarr;
+        <code>gestureDetection.js</code> &rarr; <code>robotController.js</code>.
+    </p>
+
+    <div class="grid">
+        <div class="card">
+            <div id="videoContainer" class="video-wrap mirrored">
+                <video id="cameraPreview" autoplay playsinline muted></video>
+                <canvas id="landmarkCanvas" width="640" height="480"></canvas>
+            </div>
+            <div class="controls">
+                <button id="startCamera">Start Camera</button>
+                <button id="stopCamera" class="secondary">Stop Camera</button>
+                <button id="resetRobot" class="danger">Reset Robot</button>
+                <label class="toggle">
+                    <input type="checkbox" id="mirrorToggle" checked />
+                    Mirror View
+                </label>
+            </div>
+            <p id="cameraStatus" style="margin: 10px 0 0; color: var(--muted);">Camera OFF</p>
+        </div>
+
+        <div class="card">
+            <div class="telemetry">
+                <div class="metric">
+                    <div class="label">Detected Gesture</div>
+                    <div class="value" id="detectedGesture">Neutral</div>
+                </div>
+                <div class="metric">
+                    <div class="label">Robot State</div>
+                    <div class="value" id="robotState">STOPPED</div>
+                </div>
+                <div class="metric">
+                    <div class="label">Current Action</div>
+                    <div class="value" id="currentAction">Idle (Stopped)</div>
+                </div>
+                <div class="metric">
+                    <div class="label">Recognition Status</div>
+                    <div class="value" id="recognitionStatus">Waiting for camera...</div>
+                </div>
+            </div>
+
+            <div class="arena">
+                <div id="virtualRobot" class="is-stopped facing-center">
+                    <div class="eyes">
+                        <span class="eye"></span>
+                        <span class="eye"></span>
+                    </div>
+                    <div class="mouth"></div>
+                </div>
+                <div class="arena-floor"></div>
+            </div>
+
+            <ul class="legend">
+                <li><strong>Closed Fist</strong> &rarr; Activate Robot</li>
+                <li><strong>Hand Move Left / Right</strong> &rarr; Move Robot Left / Right (only when active)</li>
+                <li><strong>Thumbs Up</strong> &rarr; Happy Robot Animation</li>
+                <li><strong>Open Palm</strong> &rarr; Emergency Stop (highest priority)</li>
+            </ul>
+        </div>
+    </div>
+
+    <script type="module">
+        import { startCamera, stopCamera } from "./sensor/camera.js";
+        import { startHandTracking, stopHandTracking } from "./sensor/handTracking.js";
+        import { handleHandResults, initRoboSense, setMirrorX } from "./script.js";
+
+        const video = document.getElementById("cameraPreview");
+        const canvas = document.getElementById("landmarkCanvas");
+        const ctx = canvas.getContext("2d");
+        const videoContainer = document.getElementById("videoContainer");
+        const mirrorToggle = document.getElementById("mirrorToggle");
+        const recognitionStatusEl = document.getElementById("recognitionStatus");
+
+        const HAND_CONNECTIONS = [
+            [0,1],[1,2],[2,3],[3,4],
+            [0,5],[5,6],[6,7],[7,8],
+            [5,9],[9,10],[10,11],[11,12],
+            [9,13],[13,14],[14,15],[15,16],
+            [13,17],[17,18],[18,19],[19,20],[0,17]
+        ];
+
+        function drawHandOverlay(landmarks) {
+            ctx.strokeStyle = "#38bdf8";
+            ctx.lineWidth = 3;
+            for (const [a, b] of HAND_CONNECTIONS) {
+                const p1 = landmarks[a];
+                const p2 = landmarks[b];
+                if (!p1 || !p2) continue;
+                ctx.beginPath();
+                ctx.moveTo(p1.x * canvas.width, p1.y * canvas.height);
+                ctx.lineTo(p2.x * canvas.width, p2.y * canvas.height);
+                ctx.stroke();
+            }
+            ctx.fillStyle = "#22c55e";
+            for (const pt of landmarks) {
+                ctx.beginPath();
+                ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        await initRoboSense({ mirrorX: mirrorToggle.checked });
+
+        mirrorToggle.addEventListener("change", () => {
+            videoContainer.classList.toggle("mirrored", mirrorToggle.checked);
+            setMirrorX(mirrorToggle.checked);
+        });
+
+        document.getElementById("startCamera").addEventListener("click", async () => {
+            try {
+                const stream = await startCamera();
+                if (!stream) return;
+                if (video.videoWidth > 0) {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                }
+                await startHandTracking({
+                    onResults: (results, timestamp) => {
+                        if (canvas.width !== video.videoWidth && video.videoWidth > 0) {
+                            canvas.width = video.videoWidth;
+                            canvas.height = video.videoHeight;
+                        }
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                        const handsList = results?.landmarks || results?.multiHandLandmarks || [];
+                        for (const landmarks of handsList) {
+                            drawHandOverlay(landmarks);
+                        }
+                        handleHandResults(results, timestamp);
+                    }
+                });
+            } catch (err) {
+                console.error(err);
+                recognitionStatusEl.textContent = err.message || "Hand tracker failed to start";
+            }
+        });
+
+        document.getElementById("stopCamera").addEventListener("click", () => {
+            stopHandTracking();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            stopCamera();
+        });
+    </script>
+</body>
+</html>

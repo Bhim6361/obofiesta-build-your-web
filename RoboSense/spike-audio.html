@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ECHO Step 2 – Acoustic Hardware Spike (Temporary)</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --border: #334155;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --accent: #38bdf8;
+            --green: #22c55e;
+            --amber: #f59e0b;
+            --red: #ef4444;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 24px;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            max-width: 900px;
+        }
+        h1 { margin: 0 0 6px; font-size: 1.45rem; }
+        .sub { margin: 0 0 18px; color: var(--muted); font-size: 0.92rem; }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+        .row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+        button {
+            padding: 9px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: #0ea5e9;
+            color: #0f172a;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        button.secondary { background: #0f172a; color: var(--text); }
+        button.danger { background: var(--red); color: #fff; border-color: transparent; }
+        button.freq-btn.active {
+            background: var(--green);
+            color: #052e16;
+            border-color: transparent;
+        }
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 10px;
+            margin-top: 14px;
+        }
+        .metric {
+            background: #0f172a;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+        }
+        .metric .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+        .metric .value { margin-top: 4px; font-size: 1.05rem; font-weight: 700; }
+        .ok { color: var(--green); }
+        .warn { color: var(--amber); }
+        .bad { color: var(--red); }
+        canvas {
+            width: 100%;
+            height: 200px;
+            background: #020617;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            display: block;
+            margin-top: 12px;
+        }
+        .hint {
+            margin: 10px 0 0;
+            color: var(--muted);
+            font-size: 0.88rem;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+    <h1>ECHO Step 2 – 19 kHz Audio Hardware Spike (Temporary)</h1>
+    <p class="sub">
+        Tests whether your laptop speaker and microphone can emit &amp; capture a modest 19 kHz tone
+        (or 14–18 kHz fallback) at <strong>&ge; +30.0 dB</strong> above the 12 kHz reference with echo cancellation disabled.
+        No sonar, recording, or storage.
+    </p>
+
+    <div class="card">
+        <div class="row">
+            <button id="startSpikeBtn">Start 19 kHz Hardware Test</button>
+            <button id="sweepBtn" class="secondary" disabled>Sweep 19, 17, 16, 14 kHz</button>
+            <button id="muteToneBtn" class="secondary" disabled>Mute Tone (Noise Baseline)</button>
+            <button id="stopSpikeBtn" class="danger" disabled>Stop</button>
+        </div>
+
+        <div class="row" style="margin-top: 12px;">
+            <span style="color: var(--muted); font-size: 0.88rem;">Test Frequency:</span>
+            <button class="secondary freq-btn active" data-freq="19000" disabled>19 kHz</button>
+            <button class="secondary freq-btn" data-freq="18000" disabled>18 kHz</button>
+            <button class="secondary freq-btn" data-freq="17000" disabled>17 kHz</button>
+            <button class="secondary freq-btn" data-freq="16000" disabled>16 kHz</button>
+            <button class="secondary freq-btn" data-freq="15000" disabled>15 kHz</button>
+            <button class="secondary freq-btn" data-freq="14000" disabled>14 kHz</button>
+        </div>
+
+        <p id="spikeStatus" class="hint">Idle — click Start 19 kHz Hardware Test to request microphone access.</p>
+    </div>
+
+    <div class="card">
+        <div class="metrics">
+            <div class="metric">
+                <div class="label">Target Tone Level</div>
+                <div class="value" id="targetLevel">-- dBFS</div>
+            </div>
+            <div class="metric">
+                <div class="label">12 kHz Reference Level</div>
+                <div class="value" id="refLevel">-- dBFS</div>
+            </div>
+            <div class="metric">
+                <div class="label">Target vs 12 kHz (&ge; +30 dB)</div>
+                <div class="value" id="deltaLevel">-- dB</div>
+            </div>
+            <div class="metric">
+                <div class="label">ECHO 30 dB Verdict</div>
+                <div class="value" id="verdictText">Not tested</div>
+            </div>
+            <div class="metric">
+                <div class="label">Echo Cancellation</div>
+                <div class="value" id="ecStatus">Unknown</div>
+            </div>
+            <div class="metric">
+                <div class="label">Noise Supp / AGC / Rate</div>
+                <div class="value" id="audioFlags">--</div>
+            </div>
+        </div>
+
+        <canvas id="spectrumCanvas" width="840" height="200"></canvas>
+        <p id="recommendationText" class="hint">
+            Spectrum shows 10 kHz – 22 kHz. Grey marker = 12 kHz reference; Green = PASS (&ge; +30 dB), Red = FAIL (&lt; +30 dB).
+        </p>
+    </div>
+
+    <div class="card">
+        <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+            <strong>Recorded Frequency Results (14–19 kHz)</strong>
+            <span id="sweepSummary" class="hint" style="margin: 0;">Run sweep or click each frequency button to record.</span>
+        </div>
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+            <thead>
+                <tr style="text-align: left; color: var(--muted); border-bottom: 1px solid var(--border);">
+                    <th style="padding: 6px 8px;">Frequency</th>
+                    <th style="padding: 6px 8px;">Target (dBFS)</th>
+                    <th style="padding: 6px 8px;">12 kHz Ref</th>
+                    <th style="padding: 6px 8px;">Delta (&Delta; dB)</th>
+                    <th style="padding: 6px 8px;">Verdict (&ge; +30 dB)</th>
+                </tr>
+            </thead>
+            <tbody id="resultsTableBody"></tbody>
+        </table>
+    </div>
+
+    <script type="module">
+        import {
+            AudioHardwareSpike,
+            PRIORITY_SWEEP_FREQUENCIES_HZ,
+            REFERENCE_FREQ_HZ,
+            frequencyToBin,
+            runFrequencySweep
+        } from "./sensor/audioSpike.js";
+
+        const startBtn = document.getElementById("startSpikeBtn");
+        const sweepBtn = document.getElementById("sweepBtn");
+        const muteBtn = document.getElementById("muteToneBtn");
+        const stopBtn = document.getElementById("stopSpikeBtn");
+        const freqButtons = Array.from(document.querySelectorAll(".freq-btn"));
+
+        const statusEl = document.getElementById("spikeStatus");
+        const targetLevelEl = document.getElementById("targetLevel");
+        const refLevelEl = document.getElementById("refLevel");
+        const deltaLevelEl = document.getElementById("deltaLevel");
+        const verdictEl = document.getElementById("verdictText");
+        const ecStatusEl = document.getElementById("ecStatus");
+        const audioFlagsEl = document.getElementById("audioFlags");
+        const recEl = document.getElementById("recommendationText");
+        const sweepSummaryEl = document.getElementById("sweepSummary");
+        const resultsTableBody = document.getElementById("resultsTableBody");
+
+        const canvas = document.getElementById("spectrumCanvas");
+        const ctx = canvas.getContext("2d");
+
+        let selectedFreqHz = 19000;
+        const recordedByFreq = new Map();
+
+        function renderTable() {
+            const freqs = [19000, 18000, 17000, 16000, 15000, 14000];
+            resultsTableBody.innerHTML = freqs
+                .map(freq => {
+                    const r = recordedByFreq.get(freq);
+                    if (!r) {
+                        return `<tr style="border-bottom: 1px solid #1e293b; color: var(--muted);">
+                            <td style="padding: 6px 8px;">${freq / 1000} kHz</td>
+                            <td style="padding: 6px 8px;">--</td>
+                            <td style="padding: 6px 8px;">--</td>
+                            <td style="padding: 6px 8px;">--</td>
+                            <td style="padding: 6px 8px;">Pending</td>
+                        </tr>`;
+                    }
+                    const cls = r.passed ? "ok" : "bad";
+                    return `<tr style="border-bottom: 1px solid #1e293b;">
+                        <td style="padding: 6px 8px; font-weight: 600;">${freq / 1000} kHz</td>
+                        <td style="padding: 6px 8px;">${r.targetDb} dBFS</td>
+                        <td style="padding: 6px 8px;">${r.ref12kDb} dBFS</td>
+                        <td style="padding: 6px 8px;" class="${cls}">${r.deltaDb >= 0 ? "+" : ""}${r.deltaDb} dB</td>
+                        <td style="padding: 6px 8px;" class="${cls}">${r.verdict}</td>
+                    </tr>`;
+                })
+                .join("");
+        }
+        renderTable();
+
+        function formatBoolFlag(label, val) {
+            if (val === false) return `${label}: OFF`;
+            if (val === true) return `${label}: ON`;
+            return `${label}: N/A`;
+        }
+
+        function drawSpectrum(snapshot) {
+            const { freqBuffer, sampleRate, fftSize, comparison } = snapshot;
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            const minFreq = 10000;
+            const maxFreq = Math.min(22000, sampleRate / 2);
+            const startBin = frequencyToBin(minFreq, sampleRate, fftSize);
+            const endBin = frequencyToBin(maxFreq, sampleRate, fftSize);
+            const binCount = Math.max(1, endBin - startBin + 1);
+
+            ctx.strokeStyle = "#38bdf8";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+
+            for (let i = 0; i < binCount; i += 1) {
+                const db = Math.max(-110, Math.min(-10, freqBuffer[startBin + i]));
+                const x = (i / Math.max(1, binCount - 1)) * w;
+                const normY = (db + 110) / 100;
+                const y = h - normY * (h - 24) - 12;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            const drawMarker = (freqHz, color, text) => {
+                if (freqHz < minFreq || freqHz > maxFreq) return;
+                const x = ((freqHz - minFreq) / Math.max(1, maxFreq - minFreq)) * w;
+                ctx.strokeStyle = color;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, h);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = color;
+                ctx.font = "12px system-ui, sans-serif";
+                ctx.fillText(text, Math.min(w - 90, x + 4), 16);
+            };
+
+            drawMarker(REFERENCE_FREQ_HZ, "#94a3b8", "12 kHz ref");
+            drawMarker(
+                comparison.targetFreqHz,
+                comparison.passed ? "#22c55e" : "#ef4444",
+                `${(comparison.targetFreqHz / 1000).toFixed(0)} kHz`
+            );
+        }
+
+        function renderSnapshot(snapshot) {
+            const { comparison, trackSettings, sampleRate, isToneMuted } = snapshot;
+
+            targetLevelEl.textContent = `${comparison.targetDb} dBFS (${(comparison.targetFreqHz / 1000).toFixed(0)} kHz)`;
+            refLevelEl.textContent = `${comparison.ref12kDb} dBFS`;
+            deltaLevelEl.textContent = `${comparison.deltaDb >= 0 ? "+" : ""}${comparison.deltaDb} dB`;
+            deltaLevelEl.className = `value ${comparison.passed ? "ok" : "bad"}`;
+
+            verdictEl.textContent = isToneMuted ? "TONE MUTED" : comparison.verdict;
+            verdictEl.className = `value ${isToneMuted ? "warn" : comparison.passed ? "ok" : "bad"}`;
+
+            if (!isToneMuted) {
+                recordedByFreq.set(comparison.targetFreqHz, {
+                    targetDb: comparison.targetDb,
+                    ref12kDb: comparison.ref12kDb,
+                    deltaDb: comparison.deltaDb,
+                    passed: comparison.passed,
+                    verdict: comparison.verdict
+                });
+                renderTable();
+            }
+
+            if (trackSettings?.echoCancellationDisabled === true) {
+                ecStatusEl.textContent = "DISABLED (Verified)";
+                ecStatusEl.className = "value ok";
+            } else if (trackSettings?.echoCancellationDisabled === false) {
+                ecStatusEl.textContent = "STILL ENABLED!";
+                ecStatusEl.className = "value bad";
+            } else {
+                ecStatusEl.textContent = "Not reported by browser";
+                ecStatusEl.className = "value warn";
+            }
+
+            audioFlagsEl.textContent =
+                `${formatBoolFlag("NS", trackSettings?.noiseSuppression)} · ` +
+                `${formatBoolFlag("AGC", trackSettings?.autoGainControl)} · ` +
+                `${Math.round(sampleRate / 1000)} kHz`;
+
+            recEl.textContent = isToneMuted
+                ? "Tone muted — observing ambient 12–19 kHz noise floor."
+                : comparison.recommendation;
+
+            drawSpectrum(snapshot);
+        }
+
+        const spike = new AudioHardwareSpike({
+            targetFreqHz: selectedFreqHz,
+            onUpdate: renderSnapshot
+        });
+
+        function setRunningUI(running) {
+            startBtn.disabled = running;
+            sweepBtn.disabled = !running;
+            muteBtn.disabled = !running;
+            stopBtn.disabled = !running;
+            for (const btn of freqButtons) {
+                btn.disabled = !running;
+            }
+        }
+
+        function setActiveFreqButton(freqHz) {
+            for (const b of freqButtons) {
+                b.classList.toggle("active", Number(b.dataset.freq) === freqHz);
+            }
+        }
+
+        startBtn.addEventListener("click", async () => {
+            statusEl.textContent = "Requesting microphone access (EC/NS/AGC disabled)...";
+            try {
+                await spike.start(selectedFreqHz);
+                setRunningUI(true);
+                statusEl.textContent = `Running: emitting modest ${(selectedFreqHz / 1000).toFixed(0)} kHz tone & analyzing mic spectrum.`;
+            } catch (error) {
+                console.error(error);
+                statusEl.textContent = `Failed to start: ${error?.message || error}`;
+                setRunningUI(false);
+            }
+        });
+
+        sweepBtn.addEventListener("click", async () => {
+            sweepBtn.disabled = true;
+            sweepSummaryEl.textContent = "Sweeping 19, 17, 16, 14 kHz...";
+            try {
+                const summary = await runFrequencySweep(spike, PRIORITY_SWEEP_FREQUENCIES_HZ, {
+                    onProgress: entry => {
+                        selectedFreqHz = entry.freqHz;
+                        setActiveFreqButton(entry.freqHz);
+                        recordedByFreq.set(entry.freqHz, {
+                            targetDb: entry.targetDb,
+                            ref12kDb: entry.ref12kDb,
+                            deltaDb: entry.medianDeltaDb,
+                            passed: entry.passed,
+                            verdict: entry.verdict
+                        });
+                        renderTable();
+                    }
+                });
+
+                if (summary.passedAny) {
+                    sweepSummaryEl.className = "hint ok";
+                    sweepSummaryEl.textContent =
+                        `PASS: ${summary.bestPassingFreqHz / 1000} kHz met >= +30 dB criterion.`;
+                } else {
+                    const best = summary.bestOverall;
+                    sweepSummaryEl.className = "hint bad";
+                    sweepSummaryEl.textContent =
+                        `FAIL: None reached +30 dB (best: ${best ? `${best.freqHz / 1000} kHz at +${best.medianDeltaDb} dB` : "N/A"}). Use camera-plus-audio fallback.`;
+                }
+            } finally {
+                if (spike.isRunning) {
+                    sweepBtn.disabled = false;
+                }
+            }
+        });
+
+        muteBtn.addEventListener("click", () => {
+            const nextMuted = !spike.isToneMuted;
+            spike.setToneMuted(nextMuted);
+            muteBtn.textContent = nextMuted ? "Unmute Tone" : "Mute Tone (Noise Baseline)";
+        });
+
+        for (const btn of freqButtons) {
+            btn.addEventListener("click", () => {
+                selectedFreqHz = Number(btn.dataset.freq);
+                spike.setFrequency(selectedFreqHz);
+                setActiveFreqButton(selectedFreqHz);
+                statusEl.textContent = `Running: emitting modest ${(selectedFreqHz / 1000).toFixed(0)} kHz tone & analyzing mic spectrum.`;
+            });
+        }
+
+        async function handleStop() {
+            await spike.stop();
+            setRunningUI(false);
+            muteBtn.textContent = "Mute Tone (Noise Baseline)";
+            statusEl.textContent = "Stopped — tone, audio context, and microphone tracks released.";
+        }
+
+        stopBtn.addEventListener("click", handleStop);
+        window.addEventListener("pagehide", () => {
+            if (spike.isRunning) {
+                spike.stop();
+            }
+        });
+    </script>
+</body>
+</html>

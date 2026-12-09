@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ECHO + RoboSense – Unified Gesture &amp; Spatial Playground</title>
+    <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+    <main class="app-shell">
+        <header class="topbar">
+            <div>
+                <h2>ECHO + RoboSense Playground</h2>
+                <p class="subtitle" id="modeDescription">
+                    Local MediaPipe 21-landmark recognition with Robot Playground &amp; 4 ECHO interactive modes.
+                </p>
+            </div>
+            <div class="badges">
+                <span class="badge privacy">100% Local · Self-Hosted MediaPipe · Zero Storage</span>
+                <a class="badge gate-locked" id="sonarGateStatus" href="./spike-audio.html">
+                    Sonar Z: Locked (Pending Step 2 &ge; +30 dB Laptop Mic Test)
+                </a>
+            </div>
+        </header>
+
+        <nav class="mode-bar" aria-label="Interactive Modes">
+            <button class="mode-btn active" data-mode="robot-playground">Robot Playground</button>
+            <button class="mode-btn" data-mode="echo-air-canvas">ECHO 1: Air Canvas</button>
+            <button class="mode-btn" data-mode="echo-force-field">ECHO 2: Force Field</button>
+            <button class="mode-btn" data-mode="echo-spatial-targets">ECHO 3: Spatial Targets</button>
+            <button class="mode-btn" data-mode="echo-telemetry">ECHO 4: Telemetry &amp; Gate</button>
+        </nav>
+
+        <section class="main-grid">
+            <div class="card">
+                <div id="videoStage" class="video-stage mirrored">
+                    <video id="cameraPreview" autoplay playsinline muted width="500"></video>
+                </div>
+
+                <div class="controls">
+                    <button id="startCamera" class="btn">Start Camera</button>
+                    <button id="stopCamera" class="btn secondary">Stop Camera</button>
+                    <button id="resetRobot" class="btn danger">Reset Robot</button>
+                    <button id="resetModeBtn" class="btn secondary">Reset Mode</button>
+                    <label class="toggle">
+                        <input type="checkbox" id="mirrorToggle" checked />
+                        Mirror View
+                    </label>
+                </div>
+
+                <p class="status-line">Camera: <strong id="cameraStatus">Camera OFF</strong></p>
+            </div>
+
+            <div class="card">
+                <div class="telemetry-grid">
+                    <div class="metric">
+                        <div class="label">Detected Gesture</div>
+                        <div class="value" id="detectedGesture">Neutral</div>
+                    </div>
+                    <div class="metric">
+                        <div class="label">Recognition Status</div>
+                        <div class="value" id="recognitionStatus">Waiting for camera...</div>
+                    </div>
+                    <div class="metric">
+                        <div class="label">Robot State</div>
+                        <div class="value" id="robotState">STOPPED</div>
+                    </div>
+                    <div class="metric">
+                        <div class="label">Current Action</div>
+                        <div class="value" id="currentAction">Idle (Stopped)</div>
+                    </div>
+                </div>
+
+                <div class="canvas-box">
+                    <canvas id="modeCanvas" width="640" height="260"></canvas>
+                </div>
+
+                <div class="arena" aria-label="Virtual Robot Playground">
+                    <div id="virtualRobot" class="is-stopped facing-center">
+                        <div class="eyes">
+                            <span class="eye"></span>
+                            <span class="eye"></span>
+                        </div>
+                        <div class="mouth"></div>
+                    </div>
+                    <div class="arena-floor"></div>
+                </div>
+
+                <ul class="legend">
+                    <li><strong>Open Palm</strong> &rarr; Emergency Stop (overrides all actions)</li>
+                    <li><strong>Closed Fist</strong> &rarr; Activate Robot / Resume ECHO Mode</li>
+                    <li><strong>Hand Move Left / Right</strong> &rarr; Move Robot Left / Right (when active)</li>
+                    <li><strong>Thumbs Up</strong> &rarr; Happy Robot / ECHO Mode Trigger</li>
+                </ul>
+            </div>
+        </section>
+    </main>
+
+    <script type="module">
+        import { startCamera, stopCamera } from "./sensor/camera.js";
+        import { startHandTracking, stopHandTracking } from "./sensor/handTracking.js";
+        import {
+            initRoboSense,
+            handleHandResults,
+            setMirrorX,
+            setActiveMode,
+            resetActiveMode
+        } from "./script.js";
+
+        const videoStage = document.getElementById("videoStage");
+        const mirrorToggle = document.getElementById("mirrorToggle");
+        const modeButtons = Array.from(document.querySelectorAll(".mode-btn"));
+
+        await initRoboSense({ mirrorX: mirrorToggle.checked });
+
+        mirrorToggle.addEventListener("change", () => {
+            videoStage.classList.toggle("mirrored", mirrorToggle.checked);
+            setMirrorX(mirrorToggle.checked);
+        });
+
+        for (const btn of modeButtons) {
+            btn.addEventListener("click", () => {
+                const modeId = btn.dataset.mode;
+                if (setActiveMode(modeId)) {
+                    for (const b of modeButtons) {
+                        b.classList.toggle("active", b === btn);
+                    }
+                }
+            });
+        }
+
+        document.getElementById("resetModeBtn").addEventListener("click", () => {
+            resetActiveMode();
+        });
+
+        document.getElementById("startCamera").addEventListener("click", async () => {
+            const stream = await startCamera();
+            if (stream) {
+                await startHandTracking({ onResults: handleHandResults });
+            }
+        });
+
+        document.getElementById("stopCamera").addEventListener("click", () => {
+            stopHandTracking();
+            stopCamera();
+        });
+    </script>
+</body>
+</html>
